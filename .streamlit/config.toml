@@ -19,7 +19,6 @@ showSidebarBorder = true
 headingFontWeights = [700, 650, 600, 600, 600, 600]
 
 [theme.light]
-base = "light"
 primaryColor = "#2457D6"
 backgroundColor = "#FFFFFF"
 secondaryBackgroundColor = "#F3F5F9"
@@ -34,7 +33,6 @@ secondaryBackgroundColor = "#ECEFF5"
 borderColor = "#DCE1EA"
 
 [theme.dark]
-base = "dark"
 primaryColor = "#4F80F7"
 backgroundColor = "#0F1522"
 secondaryBackgroundColor = "#1A2233"

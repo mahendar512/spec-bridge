@@ -25,7 +25,6 @@ from datetime import datetime
 
 import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
 
 import ai
 import checks
@@ -412,8 +411,9 @@ def custom_conflict(iid: str) -> None:
     st.session_state.notes.pop("review", None)
 
 
-def resolve_issue(iid: str) -> None:
-    note = (st.session_state.get(f"res_note_{iid}") or "").strip() or "Dismissed by analyst"
+def resolve_issue(iid: str, rid: str = "") -> None:
+    key = f"res_note_{iid}_{rid}" if rid else f"res_note_{iid}"
+    note = (st.session_state.get(key) or "").strip() or "Dismissed by analyst"
     _resolve(find_issue(iid), note)
 
 
@@ -988,11 +988,13 @@ def render_requirement(r: dict) -> None:
                             f"{issue['explanation']}")
                 st.caption(f":material/lightbulb: {issue['suggestion']}")
                 c1, c2 = st.columns([4, 1])
-                c1.text_input("Reason", key=f"res_note_{issue['id']}",
+                # an issue can cover several requirements and is shown under each, so keys
+                # include the requirement id to stay unique
+                c1.text_input("Reason", key=f"res_note_{issue['id']}_{rid}",
                               label_visibility="collapsed",
                               placeholder="Resolved how, or why dismiss it? (or edit the requirement)")
-                c2.button("Resolve / dismiss", key=f"resolve_{issue['id']}", on_click=resolve_issue,
-                          args=(issue["id"],), width="stretch")
+                c2.button("Resolve / dismiss", key=f"resolve_{issue['id']}_{rid}",
+                          on_click=resolve_issue, args=(issue["id"], rid), width="stretch")
 
         if st.session_state.get(f"editing_{rid}"):
             st.text_area("New wording", key=f"edit_text_{rid}")
@@ -1264,10 +1266,24 @@ def render_export() -> None:
 
 def scroll_to_top() -> None:
     """Open each step at the top of the page (Streamlit keeps the old scroll position)."""
-    components.html(
-        "<script>const d = window.parent.document;"
-        "d.querySelectorAll('[data-testid=\"stMain\"], [data-testid=\"stAppViewContainer\"], "
-        "section.main').forEach(e => e.scrollTo({top: 0}));</script>", height=0)
+    # st.html runs the script in the page itself (no iframe), so it takes no space.
+    # The counter makes the HTML differ on every step change; otherwise Streamlit can reuse
+    # the old element and the script does not run again. Scrolling is repeated for ~0.6 s
+    # so the newly drawn step cannot leave the view where the click happened.
+    n = st.session_state.get("_scroll_n", 0) + 1
+    st.session_state["_scroll_n"] = n
+    st.html(
+        f"<script>/* scroll {n} */{{"
+        "const up = () => {"
+        "  document.activeElement && document.activeElement.blur && document.activeElement.blur();"
+        "  window.scrollTo(0, 0);"
+        "  document.querySelectorAll('[data-testid=\"stMain\"], "
+        "[data-testid=\"stAppViewContainer\"], [data-testid=\"stAppScrollToBottomContainer\"], "
+        "section.main').forEach(e => { e.scrollTop = 0; });"
+        "};"
+        "[0, 50, 150, 300, 600].forEach(ms => setTimeout(up, ms));"
+        "}</script>",
+        unsafe_allow_javascript=True)
 
 
 # ---------------------------------------------------------------- theme switching
@@ -1318,11 +1334,11 @@ def apply_pending_theme() -> None:
     saved = {k: st.session_state[k] for k in SAVED_KEYS}
     saved["flash"] = f"{choice} theme on."  # shown after the reload
     _saved_sessions()[session_token()] = saved
-    components.html(
-        "<script>const w = window.parent;"
+    st.html(
+        "<script>{const w = window;"
         f"w.localStorage.setItem('stActiveTheme-' + w.location.pathname + '-v2', "
         f"JSON.stringify('{choice}'));"
-        "w.location.reload();</script>", height=0)
+        "w.location.reload();}</script>", unsafe_allow_javascript=True)
 
 
 def log_out() -> None:

@@ -225,3 +225,20 @@ def test_upload_order_does_not_move_the_conflict():
     assert len(issues) == 1 and issues[0]["type"] == "Conflict"
     assert all("carry over" in reqs[rid] for rid in issues[0]["req_ids"])
     assert "start date" in reqs["REQ-01"]  # numbering is the same whatever the upload order
+
+
+def test_issue_shared_by_two_requirements_renders_and_resolves():
+    """A non-conflict issue on two requirements shows under both without a duplicate-key error."""
+    at = _app()
+    _to_review(at)
+    at.session_state["issues"] = at.session_state["issues"] + [{
+        "id": "ISS-09", "type": "Gap", "req_ids": ["REQ-01", "REQ-03"], "status": "open",
+        "origin": "ai", "resolution": "", "explanation": "Shared gap.", "suggestion": "Ask HR.",
+    }]
+    at.run()
+    assert not at.exception, at.exception
+    assert {"resolve_ISS-09_REQ-01", "resolve_ISS-09_REQ-03"} <= _keys(at)
+    at.text_input(key="res_note_ISS-09_REQ-03").input("Agreed with HR")
+    _click(at, "resolve_ISS-09_REQ-03")
+    issue = next(i for i in at.session_state["issues"] if i["id"] == "ISS-09")
+    assert issue["status"] == "resolved" and "Agreed with HR" in issue["resolution"]
