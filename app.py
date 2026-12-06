@@ -1039,6 +1039,8 @@ def step_stories() -> None:
     m[2].metric("Approved requirements", len(approved_reqs()))
     for story in s.stories:
         render_story(story, show_tests=False)
+        render_story_editor(story)
+    render_add_story()
 
     _, right = footer("Next, the partner lead confirms the agreed requirements before anything "
                       "is built.")
@@ -1048,6 +1050,112 @@ def step_stories() -> None:
     else:
         right.button("Send to partner lead  →", key="send_partner", type="primary",
                      on_click=send_to_partner, width="stretch", icon=":material/send:")
+
+
+def story_number(story: dict) -> str:
+    return story["id"].split("-")[-1]
+
+
+def _clean(value) -> str:
+    return "" if value is None or (isinstance(value, float) and pd.isna(value)) else str(value).strip()
+
+
+def criteria_from_df(num: str, df: pd.DataFrame) -> list[dict]:
+    rows = [(_clean(r["Given"]), _clean(r["When"]), _clean(r["Then"])) for _, r in df.iterrows()]
+    rows = [r for r in rows if any(r)]
+    return [{"id": f"AC-{num}-{k}", "given": g, "when": w, "then": t}
+            for k, (g, w, t) in enumerate(rows, start=1)]
+
+
+def save_story(sid: str, df: pd.DataFrame) -> None:
+    s = st.session_state
+    story = next((x for x in s.stories if x["id"] == sid), None)
+    if not story:
+        return
+    title = _clean(s[f"st_title_{sid}"])
+    role, goal, benefit = (_clean(s[f"st_role_{sid}"]), _clean(s[f"st_goal_{sid}"]),
+                           _clean(s[f"st_benefit_{sid}"]))
+    criteria = criteria_from_df(story_number(story), df)
+    if not (title and role and goal and benefit):
+        flash("Title, role, goal and benefit cannot be empty.")
+        return
+    if any(not (c["given"] and c["when"] and c["then"]) for c in criteria):
+        flash("Every acceptance criterion needs Given, When and Then.")
+        return
+    if not criteria:
+        flash("A story needs at least one acceptance criterion.")
+        return
+    story.update(title=title, role=role, goal=goal, benefit=benefit, criteria=criteria,
+                 description=f"As a {role}, I want {goal}, so that {benefit}.",
+                 drafted_by="manual")
+    add_log("Edited", f"{sid} · {title}", f"Story edited ({len(criteria)} criteria)")
+    flash(f"Saved {sid}.")
+
+
+def render_story_editor(story: dict) -> None:
+    sid = story["id"]
+    if cp_valid("cp2"):
+        return
+    with st.expander(f"Edit {sid} · fix errors or add acceptance criteria", icon=":material/edit:"):
+        st.text_input("Title", value=story["title"], key=f"st_title_{sid}")
+        c1, c2, c3 = st.columns(3)
+        c1.text_input("As a (role)", value=story.get("role", ""), key=f"st_role_{sid}")
+        c2.text_input("I want (goal)", value=story.get("goal", ""), key=f"st_goal_{sid}")
+        c3.text_input("So that (benefit)", value=story.get("benefit", ""), key=f"st_benefit_{sid}")
+        st.caption("Acceptance criteria: edit a cell, add a row with the + at the bottom, "
+                   "or select a row and press Delete to remove it.")
+        df = pd.DataFrame([{"Given": c["given"], "When": c["when"], "Then": c["then"]}
+                           for c in story["criteria"]], columns=["Given", "When", "Then"])
+        edited = st.data_editor(df, key=f"st_ac_{sid}", hide_index=True, width="stretch",
+                                num_rows="dynamic")
+        st.button("Save story", key=f"st_save_{sid}", type="primary", icon=":material/save:",
+                  on_click=save_story, args=(sid, edited))
+
+
+def add_story(title: str, role: str, goal: str, benefit: str, req_ids: list[str],
+              given: str, when: str, then: str) -> None:
+    s = st.session_state
+    if not (title.strip() and role.strip() and goal.strip() and benefit.strip() and req_ids
+            and given.strip() and when.strip() and then.strip()):
+        flash("Fill in every field and link at least one requirement.")
+        return
+    n = max([int(story_number(x)) for x in s.stories] + [0]) + 1
+    num = f"{n:02d}"
+    reqs = [r for r in approved_reqs() if r["id"] in req_ids]
+    sources = sorted({src["file"] for r in reqs for src in r["sources"]}) or ["Added by analyst"]
+    s.stories.append({
+        "id": f"US-{num}", "title": title.strip(), "role": role.strip(), "goal": goal.strip(),
+        "benefit": benefit.strip(),
+        "description": f"As a {role.strip()}, I want {goal.strip()}, so that {benefit.strip()}.",
+        "req_ids": list(req_ids), "sources": sources,
+        "criteria": [{"id": f"AC-{num}-1", "given": given.strip(), "when": when.strip(),
+                      "then": then.strip()}],
+        "drafted_by": "manual"})
+    add_log("Added", f"US-{num} · {title.strip()}", "Story added by hand")
+    flash(f"Added US-{num}.")
+
+
+def render_add_story() -> None:
+    if cp_valid("cp2"):
+        return
+    reqs = approved_reqs()
+    with st.expander("Add a new user story", icon=":material/add:"):
+        with st.form("add_story_form", clear_on_submit=True):
+            title = st.text_input("Title")
+            c1, c2, c3 = st.columns(3)
+            role = c1.text_input("As a (role)")
+            goal = c2.text_input("I want (goal)")
+            benefit = c3.text_input("So that (benefit)")
+            linked = st.multiselect("Linked requirement(s)", [r["id"] for r in reqs],
+                                    format_func=lambda i: next(
+                                        (f"{r['id']} · {r['text'][:80]}" for r in reqs
+                                         if r["id"] == i), i))
+            st.caption("First acceptance criterion (you can add more after saving):")
+            g, w, t = st.columns(3)
+            given, when, then = g.text_input("Given"), w.text_input("When"), t.text_input("Then")
+            if st.form_submit_button("Add user story", type="primary", icon=":material/add:"):
+                add_story(title, role, goal, benefit, linked, given, when, then)
+                st.rerun()
 
 
 def render_story(story: dict, show_tests: bool, ready: bool = False) -> None:
@@ -1064,7 +1172,8 @@ def render_story(story: dict, show_tests: bool, ready: bool = False) -> None:
                     row.badge("Not ready yet", color="orange", icon=":material/pending:")
         st.markdown(f"_{story['description']}_")
         drafted = {"live": "the local AI", "demo": "AI (demo run)",
-                   "template": "placeholder - please review"}.get(story.get("drafted_by"), "")
+                   "template": "placeholder - please review",
+                   "manual": "the analyst"}.get(story.get("drafted_by"), "")
         st.caption(f"Linked to {', '.join(story['req_ids'])} · Source: {'; '.join(story['sources'])}"
                    + (f" · Drafted by {drafted}" if drafted else ""))
         for c in story["criteria"]:
@@ -1209,7 +1318,7 @@ def step_tests_export() -> None:
     if not cp_valid("cp3"):
         _, c2 = st.columns([3, 2])
         c2.text_input("Approving as", key="tester_name")
-    render_checkpoint("cp3", cp3_conditions(), f"{tester_name()} (Tester)", "Approve export",
+    render_checkpoint("cp3", cp3_conditions(), f"{tester_name()} (Tester)", "APPROVE TEST CASE",
                       "approve_cp3", on_click=approve_cp3)
     render_export()
 

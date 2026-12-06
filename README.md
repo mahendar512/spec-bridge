@@ -100,7 +100,7 @@ The sidebar shows a live summary, the status of the three checkpoints (who appro
 
 8. **Checkpoint 2: the partner confirms.** "The build partner's lead checks the agreed list before anything is built." Click **Confirm all remaining**, then **Confirm agreed requirements**.
 
-9. **Checkpoint 3: tests.** Click **Draft test cases**. Point at the edge tests 📏: *10 days → allowed, 11 days → blocked*. "Normal, error and edge cases for every criterion, and a coverage check. The export stays locked until the tester approves." Click **Approve export**.
+9. **Checkpoint 3: tests.** Click **Draft test cases**. Point at the edge tests 📏: *10 days → allowed, 11 days → blocked*. "Normal, error and edge cases for every criterion, and a coverage check. The export stays locked until the tester approves." Click **APPROVE TEST CASE**.
 
 10. **Export and close.** Download `stories.csv` (ready for Jira import), `test_cases.csv` and `agreed_version.docx`. Open the Word file: agreed requirements with sources, who approved each checkpoint and when, stories, tests and the full decision log. Close with: "The AI did the reading and drafting. People made every decision at three checkpoints, and the audit trail shows it."
 

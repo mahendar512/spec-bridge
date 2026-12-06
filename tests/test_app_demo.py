@@ -242,3 +242,35 @@ def test_issue_shared_by_two_requirements_renders_and_resolves():
     _click(at, "resolve_ISS-09_REQ-03")
     issue = next(i for i in at.session_state["issues"] if i["id"] == "ISS-09")
     assert issue["status"] == "resolved" and "Agreed with HR" in issue["resolution"]
+
+
+def test_stories_can_be_edited_and_added():
+    at = _app()
+    _to_review(at)
+    _click(at, "keep_ISS-01_REQ-04")
+    _click(at, "accept_rest")
+    _click(at, "approve_cp1")
+    assert at.session_state["stage"] == 3
+    n = len(at.session_state["stories"])
+
+    at.text_input(key="st_title_US-01").input("Fixed title").run()
+    _click(at, "st_save_US-01")
+    first = at.session_state["stories"][0]
+    assert first["title"] == "Fixed title" and first["drafted_by"] == "manual"
+
+    boxes = {}
+    for t in at.text_input:
+        if t.key is None:
+            boxes.setdefault(t.label, t)
+    boxes["Title"].input("Manager sees team leave")
+    boxes["As a (role)"].input("manager")
+    boxes["I want (goal)"].input("to see team leave")
+    boxes["So that (benefit)"].input("I can plan cover")
+    boxes["Given"].input("a manager")
+    boxes["When"].input("they open the calendar")
+    boxes["Then"].input("team leave is shown")
+    at.multiselect[0].select(at.multiselect[0].options[0])
+    next(b for b in at.button if b.label == "Add user story").click().run()
+    stories = at.session_state["stories"]
+    assert len(stories) == n + 1 and stories[-1]["id"] == f"US-{n + 1:02d}"
+    assert stories[-1]["criteria"][0]["id"] == f"AC-{n + 1:02d}-1"
