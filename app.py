@@ -45,17 +45,18 @@ PROJECT = {
     "email": "specbridge+leave-app@company.com",
 }
 
-# (name, kind) - kind: "input", "ai" (AI does the work) or "person" (a person decides)
+# (name, kind) - kind: "input", "ai" (AI does the work), "person" (a person decides)
+# or "ai+person" (the AI drafts and a person decides on the same step)
 STEPS = [
     ("Inputs", "input"),
     ("AI checks", "ai"),
     ("Analyst review", "person"),
     ("AI stories", "ai"),
     ("Partner confirms", "person"),
-    ("Tests & export", "person"),
+    ("Tests & export", "ai+person"),
 ]
 STEP_ICON = {"input": ":material/upload_file:", "ai": ":material/auto_awesome:",
-             "person": ":material/person:"}
+             "person": ":material/person:", "ai+person": ":material/auto_awesome:"}
 # step index -> (checkpoint key, label, title)
 CHECKPOINTS = {2: ("cp1", "Checkpoint 1", "Analyst review"),
                4: ("cp2", "Checkpoint 2", "Partner confirms"),
@@ -643,7 +644,10 @@ def render_stepper() -> None:
         else:
             col.markdown("<div class='cp-slot'></div>", unsafe_allow_html=True)
         done = step_done(i) and i != s.stage
-        col.button(f"{i + 1} · {name}", key=f"nav_{i}", on_click=go, args=(i,),
+        label = f"{i + 1} · {name}"
+        if kind == "ai+person" and not done:
+            label += " :material/person:"  # a button has one icon slot, so the second goes in the label
+        col.button(label, key=f"nav_{i}", on_click=go, args=(i,),
                    icon=":material/check_circle:" if done else STEP_ICON[kind],
                    type="primary" if i == s.stage else "secondary",
                    disabled=not step_unlocked(i), width="stretch")
